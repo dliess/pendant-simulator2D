@@ -23,9 +23,8 @@ const LED_LAYOUTS = {
   },
 };
 const LED_OFFSET_Y = 3;
-const LED_WIDTH = 7;
-const LED_HEIGHT = 14;
-const LED_CORNER_RADIUS = 3.5;
+const LED_MAX_WIDTH = 7;
+const LED_MAX_HEIGHT = 14;
 const LED_ON_DENSITY = 3;
 const LED_GLOW_SIZE = 48;
 const FIXED_DT = 1 / 120;
@@ -137,7 +136,9 @@ export function mountSimulator(container: HTMLElement): () => void {
   const glowCanvas = doc.createElement('canvas');
   glowCanvas.width = glowCanvas.height = LED_GLOW_SIZE;
   const glowContext = glowCanvas.getContext('2d');
-  let cachedGlowColor = '';
+  let cachedGlowKey = '';
+  let ledWidth = LED_MAX_WIDTH;
+  let ledHeight = LED_MAX_HEIGHT;
   const motionButton = root.querySelector<HTMLButtonElement>('button')!;
   const motionStatus = root.querySelector<HTMLParagraphElement>('[role="status"]')!;
   const hint = root.querySelector<HTMLParagraphElement>('.pendant-simulator__hint')!;
@@ -362,12 +363,25 @@ export function mountSimulator(container: HTMLElement): () => void {
   // Rendering
   // --------------------------------------------------
 
+  function syncLEDShape() {
+    const positive = (value: string | undefined, fallback: number) => {
+      const number = Number(value);
+      return Number.isFinite(number) && number > 0 ? number : fallback;
+    };
+    const ratio = positive(container.dataset.ledRatioNumerator, 2) /
+      positive(container.dataset.ledRatioDenominator, 1);
+    // Fit the chosen height:width ratio in the original LED bounds so changing
+    // proportions never makes neighboring cores overlap or leave the display.
+    ledWidth = Math.min(LED_MAX_WIDTH, LED_MAX_HEIGHT / ratio);
+    ledHeight = Math.min(LED_MAX_HEIGHT, LED_MAX_WIDTH * ratio);
+  }
+
   function drawLED(x: number, y: number, scale: number, color: string, target = ctx) {
-    const left = x - LED_WIDTH * scale / 2;
-    const right = x + LED_WIDTH * scale / 2;
-    const top = y - LED_HEIGHT * scale / 2;
-    const bottom = y + LED_HEIGHT * scale / 2;
-    const corner = LED_CORNER_RADIUS * scale;
+    const left = x - ledWidth * scale / 2;
+    const right = x + ledWidth * scale / 2;
+    const top = y - ledHeight * scale / 2;
+    const bottom = y + ledHeight * scale / 2;
+    const corner = Math.min(ledWidth, ledHeight) * scale / 2;
     // Explicit curves keep rounded LEDs available in the Safari 14 build target.
     target.beginPath();
     target.moveTo(left + corner, top);
@@ -385,19 +399,21 @@ export function mountSimulator(container: HTMLElement): () => void {
   }
 
   function prepareGlow(color: string) {
-    if (!glowContext || cachedGlowColor === color) return;
-    // Blur once per color change, then reuse the small transparent sprite.
+    const key = `${color}:${ledWidth}:${ledHeight}`;
+    if (!glowContext || cachedGlowKey === key) return;
+    // Blur once per color or shape change, then reuse the transparent sprite.
     glowContext.clearRect(0, 0, LED_GLOW_SIZE, LED_GLOW_SIZE);
     glowContext.shadowColor = `rgb(${color})`;
     glowContext.shadowBlur = 16;
     drawLED(LED_GLOW_SIZE / 2, LED_GLOW_SIZE / 2, 1.35, `rgba(${color}, 0.95)`, glowContext);
     glowContext.shadowBlur = 7;
     drawLED(LED_GLOW_SIZE / 2, LED_GLOW_SIZE / 2, 1.1, `rgba(${color}, 0.9)`, glowContext);
-    cachedGlowColor = color;
+    cachedGlowKey = key;
   }
 
   function render() {
     syncLEDLayout();
+    syncLEDShape();
     // Clear the previous frame so transparent mode exposes the theme behind the
     // round housing without changing the housing, display, or LED colors.
     ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);

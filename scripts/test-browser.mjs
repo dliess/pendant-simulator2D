@@ -298,6 +298,47 @@ try {
         'restoring layout-A must preserve the same liquid as the untouched instance');
     }
   }
+  // Measure actual core paths and the cached glow sprite for custom ratios.
+  await evaluate(`window.readLEDShape=canvas=>{
+    const context=canvas.getContext('2d'),originalCurve=context.quadraticCurveTo,originalImage=context.drawImage;
+    const curves=[];let glow=null;
+    context.quadraticCurveTo=function(...points){curves.push(points);return originalCurve.apply(this,points)};
+    context.drawImage=function(source,...args){if(glow===null)glow=source.toDataURL();return originalImage.call(this,source,...args)};
+    try{__advance(1)}finally{context.quadraticCurveTo=originalCurve;context.drawImage=originalImage;}
+    const shapes=[];
+    for(let i=0;i<curves.length;i+=4){
+      const points=curves.slice(i,i+4),xs=points.flatMap(p=>[p[0],p[2]]),ys=points.flatMap(p=>[p[1],p[3]]);
+      shapes.push({left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)});
+    }
+    return {width:shapes[0].right-shapes[0].left,height:shapes[0].bottom-shapes[0].top,count:shapes.length,glow,
+      clearance:Math.min(...shapes.map(p=>158-Math.hypot(Math.max(Math.abs(p.left-200),Math.abs(p.right-200)),
+        Math.max(Math.abs(p.top-200),Math.abs(p.bottom-200)))))};
+  }`);
+  const defaultShape = await evaluate('readLEDShape(appearanceCanvas)');
+  for (const pixelLayout of ['layout-A', 'layout-B']) {
+    await evaluate(`a.dataset.pixelLayout=${JSON.stringify(pixelLayout)}`);
+    for (const [numerator, denominator, width, height] of [
+      ['1','1',7,7], ['1','2',7,3.5], ['3','1',14/3,14], ['4','2',7,14],
+      ['1.5','1',7,10.5], ['0','0',7,14], ['-1','-2',7,14],
+      ['invalid','Infinity',7,14], ['','',7,14], [null,null,7,14],
+    ]) {
+      await evaluate(`for(const [attribute,value] of ${JSON.stringify([
+        ['data-led-ratio-numerator', numerator], ['data-led-ratio-denominator', denominator],
+      ])}){if(value===null)a.removeAttribute(attribute);else a.setAttribute(attribute,value)}`);
+      const shape = await evaluate('readLEDShape(appearanceCanvas)');
+      assert.ok(Math.abs(shape.width-width)<1e-9 && Math.abs(shape.height-height)<1e-9,
+        `incorrect dimensions for ${numerator}:${denominator}: ${JSON.stringify({width:shape.width,height:shape.height})}`);
+      assert.equal(shape.count, pixelLayout === 'layout-A' ? 148 : 216);
+      assert.ok(shape.clearance > 0, 'custom LED proportions must stay within the circle');
+      assert.equal(await evaluate('a.querySelector("canvas")===appearanceCanvas && PendantSimulator.mountSimulator(a)===layoutCleanup'), true);
+      assert.ok(await evaluate('layoutListeners.every(record=>__listeners.includes(record))'));
+      assert.equal(shape.glow === defaultShape.glow, width === 7 && height === 14,
+        'cached glow must follow the LED shape and restore exactly at 2:1');
+    }
+  }
+  await evaluate('a.removeAttribute("data-pixel-layout");__advance(1)');
+  assert.equal(await evaluate('appearanceCanvas.toDataURL() === b.querySelector("canvas").toDataURL()'), true,
+    'restoring the default ratio and layout must preserve the same fluid as the untouched instance');
   await command('Page.captureScreenshot', { format: 'png' }).then(result =>
     writeFile('/tmp/pendant-led-reference-layout.png', Buffer.from(result.data, 'base64')));
   await command('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });

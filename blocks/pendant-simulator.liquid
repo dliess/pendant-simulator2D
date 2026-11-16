@@ -23,6 +23,8 @@
   data-show-housing="{{ block.settings.show_housing }}"
   data-led-color="{{ block.settings.led_color | default: 'blue' | escape }}"
   data-pixel-layout="{{ block.settings.pixel_layout | default: 'layout-A' | escape }}"
+  data-led-ratio-numerator="{{ block.settings.led_ratio_numerator | default: 2 }}"
+  data-led-ratio-denominator="{{ block.settings.led_ratio_denominator | default: 1 }}"
   data-radius-scale="{{ block.settings.radius_scale | default: 100 }}"
   data-particle-count="{{ block.settings.particle_count }}"
   data-particle-count-mobile="{{ block.settings.particle_count_mobile | default: '1000' }}"
@@ -211,6 +213,20 @@
         { "value": "layout-B", "label": "layout-B (216 LEDs)" }
       ],
       "default": "layout-A"
+    },
+    {
+      "type": "number",
+      "id": "led_ratio_numerator",
+      "label": "LED ratio numerator (height)",
+      "default": 2,
+      "info": "Height in the height:width ratio. Enter a positive number. Default 2:1 is twice as tall as wide."
+    },
+    {
+      "type": "number",
+      "id": "led_ratio_denominator",
+      "label": "LED ratio denominator (width)",
+      "default": 1,
+      "info": "Width in the height:width ratio. Enter a positive number. LEDs fit within their original size to keep spacing intact."
     },
     {
       "type": "select",

@@ -53,6 +53,12 @@ test('native theme block exposes configurable settings and editor identity witho
   assert.equal(pixelLayout.default, 'layout-A');
   assert.deepEqual(pixelLayout.options.map(option => option.value), ['layout-A', 'layout-B']);
   assert.match(liquid, /data-pixel-layout="{{ block\.settings\.pixel_layout \| default: 'layout-A' \| escape }}"/);
+  for (const [id, fallback] of [['led_ratio_numerator', 2], ['led_ratio_denominator', 1]]) {
+    const setting = block.settings.find(setting => setting.id === id);
+    assert.equal(setting.type, 'number');
+    assert.equal(setting.default, fallback);
+    assert.ok(liquid.includes(`data-${id.replaceAll('_', '-')}="{{ block.settings.${id} | default: ${fallback} }}"`));
+  }
   const radius = block.settings.find(setting => setting.id === 'radius_scale');
   assert.equal(radius.type, 'range');
   assert.deepEqual([radius.min, radius.max, radius.step, radius.default, radius.unit], [50, 150, 5, 100, '%']);

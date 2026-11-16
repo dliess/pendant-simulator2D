@@ -220,8 +220,16 @@ a tight halo and a wider bloom that add light where they overlap. The glow stays
 inside the circular display. Unlit LED cores remain dark even beside lit LEDs.
 Cached glow sprites keep the blur work out of the animation loop, and all halos
 render before the crisp cores, preserving the full on/off behavior.
-Each LED is a rounded capsule, 14 units tall and 7 units wide, with a matching
-glow. Both scale with the pendant.
+Each LED defaults to a rounded capsule, 14 units tall and 7 units wide, with a
+matching glow. **LED ratio numerator (height)** and **LED ratio denominator (width)**
+set its height:width proportions; defaults of 2 and 1 give 2:1. For example, 1 and
+1 make square proportions, and 1 and 2 make horizontal capsules. Both fields
+accept positive numbers; empty, zero, negative, or invalid values use that field's
+default. The shape fits within the original 7-by-14-unit bounds, keeping the row
+spacing intact and every core inside the display in either layout. Rounded corners
+and glow follow the chosen shape. Ratio changes preserve fluid and phone motion.
+Standalone embeds use `data-led-ratio-numerator="1"` and
+`data-led-ratio-denominator="2"`. LEDs and glow scale with the pendant.
 **Pixel layout** selects the original **layout-A** (default) or **layout-B**.
 Layout-A has 148 LEDs in 14 centered rows. From bottom to top, the row counts
 are 4, 8, 10, 12, 12, 14, 14, 14, 14, 12, 12, 10, 8, 4. The LED proportions and
