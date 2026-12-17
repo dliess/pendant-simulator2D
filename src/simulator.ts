@@ -3,29 +3,14 @@ import { PhoneMotion } from './motion';
 import { ScrollMotion } from './scroll';
 import { createPhotoOverlay } from './photo';
 import type { MotionStatus } from './motion';
+import { DISPLAY_RADIUS, LED_ON_DENSITY, ledPositions, sampleDensity } from './leds';
+import type { LEDLayoutName } from './leds';
 
 const CANVAS_SIZE = 400;
 const CENTER = CANVAS_SIZE / 2;
 const HOUSING_RADIUS = 175;
-const DISPLAY_RADIUS = 158;
-// Physical LED counts run from bottom to top. Each layout's spacing keeps all
-// cores inside the circular display while retaining the slightly lower placement.
-const LED_LAYOUTS = {
-  'layout-A': {
-    rows: [4, 8, 10, 12, 12, 14, 14, 14, 14, 12, 12, 10, 8, 4],
-    spacingX: 22,
-    spacingY: 21,
-  },
-  'layout-B': {
-    rows: [8, 10, 12, 14, 16, 16, 16, 16, 16, 16, 16, 16, 14, 12, 10, 8],
-    spacingX: 18,
-    spacingY: 17,
-  },
-};
-const LED_OFFSET_Y = 3;
 const LED_MAX_WIDTH = 7;
 const LED_MAX_HEIGHT = 14;
-const LED_ON_DENSITY = 3;
 const LED_GLOW_SIZE = 48;
 const FIXED_DT = 1 / 120;
 const MAX_STEPS_PER_FRAME = 6;
@@ -248,27 +233,14 @@ export function mountSimulator(container: HTMLElement): () => void {
   }
 
   const leds: LED[] = [];
-  let currentLayout: keyof typeof LED_LAYOUTS | undefined;
+  let currentLayout: LEDLayoutName | undefined;
 
   function syncLEDLayout() {
     const name = container.dataset.pixelLayout === 'layout-B' ? 'layout-B' : 'layout-A';
     if (currentLayout === name) return;
     currentLayout = name;
-    const { rows, spacingX, spacingY } = LED_LAYOUTS[name];
     leds.length = 0;
-    for (const [row, count] of rows.entries()) {
-      for (let x = 0; x < count; x++) {
-        const dx = x - (count - 1) / 2;
-        // Canvas y increases downward, so the first row has the largest y.
-        const dy = (rows.length - 1) / 2 - row;
-
-        leds.push({
-          x: dx * spacingX / DISPLAY_RADIUS,
-          y: (dy * spacingY + LED_OFFSET_Y) / DISPLAY_RADIUS,
-          on: false,
-        });
-      }
-    }
+    for (const { x, y } of ledPositions(name)) leds.push({ x, y, on: false });
   }
 
   // --------------------------------------------------
@@ -328,36 +300,6 @@ export function mountSimulator(container: HTMLElement): () => void {
   listen(canvas, 'pointerup', endDrag);
   listen(canvas, 'pointercancel', endDrag);
   listen(canvas, 'lostpointercapture', endDrag);
-
-  // --------------------------------------------------
-  // LED density sampling
-  // --------------------------------------------------
-
-  function sampleDensity(x: number, y: number): number {
-    if (!fluid) return 0;
-    let density = 0;
-
-    const influenceRadius = 0.14;
-    const radiusSquared =
-      influenceRadius * influenceRadius;
-
-    for (const p of fluid.particles) {
-      const dx = p.x - x;
-      const dy = p.y - y;
-
-      const r2 = dx * dx + dy * dy;
-
-      if (r2 >= radiusSquared) {
-        continue;
-      }
-
-      const q = 1 - r2 / radiusSquared;
-
-      density += q * q;
-    }
-
-    return density;
-  }
 
   // --------------------------------------------------
   // Rendering
@@ -467,10 +409,7 @@ export function mountSimulator(container: HTMLElement): () => void {
 
     // Draw all halos first so neighboring glows cannot dim the opaque cores.
     for (const led of leds) {
-      const density = sampleDensity(
-        led.x,
-        led.y
-      );
+      const density = fluid ? sampleDensity(fluid.particles, led.x, led.y) : 0;
 
       // Switch the LED at a fixed occupancy threshold; empty LEDs emit no light.
       led.on = density >= LED_ON_DENSITY;
